@@ -29,8 +29,9 @@ def format_sentence(words):
 
 
 class App:
-    def __init__(self, force_calibration: bool):
+    def __init__(self, force_calibration: bool, redownload_model: bool = False):
         self.force_calibration = force_calibration
+        self.redownload_model = redownload_model
         self.words = []
         self.running = True
         self.calibration = None
@@ -81,6 +82,14 @@ class App:
             from selection_handler import SelectionHandler
             from speech_engine import SpeechEngine
             self._Calibration = Calibration
+
+            if self.redownload_model:
+                import os
+                import eye_tracker
+                if os.path.exists(eye_tracker.MODEL_PATH):
+                    os.remove(eye_tracker.MODEL_PATH)
+                    print("[main] removed old face model, it will be downloaded again",
+                          flush=True)
 
             self._status("Starting speech engine...")
             self.speech = SpeechEngine()
@@ -212,5 +221,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="akshiTales eye-tracking AAC")
     parser.add_argument("--recalibrate", action="store_true",
                         help="ignore saved calibration and calibrate again")
+    parser.add_argument("--redownload-model", action="store_true",
+                        help="delete the saved face model and download it again")
     args = parser.parse_args()
-    App(force_calibration=args.recalibrate).run()
+    App(force_calibration=args.recalibrate,
+        redownload_model=args.redownload_model).run()
