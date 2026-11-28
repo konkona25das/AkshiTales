@@ -60,23 +60,31 @@ class Tile(tk.Canvas):
 
 class GazeCursor:
     """Tiny always-on-top red square showing the estimated gaze point."""
-    SIZE = 14
+    SIZE = 16
 
     def __init__(self, root):
         self.win = tk.Toplevel(root)
         self.win.overrideredirect(True)
         self.win.attributes("-topmost", True)
-        self.win.configure(bg="#e53935")
+        self.win.configure(bg="#ffffff")
+        dot = tk.Frame(self.win, bg="#e53935", bd=0)
+        dot.place(x=2, y=2, width=self.SIZE - 4, height=self.SIZE - 4)
         self.win.geometry(f"{self.SIZE}x{self.SIZE}+0+0")
         self.win.withdraw()
+        self._visible = False
 
     def move(self, x, y):
         s = self.SIZE
         self.win.geometry(f"{s}x{s}+{int(x) - s // 2}+{int(y) - s // 2}")
+        if self._visible:
+            self.win.lift()
 
     def show(self, visible: bool):
+        self._visible = visible
         if visible:
             self.win.deiconify()
+            self.win.attributes("-topmost", True)
+            self.win.lift()
         else:
             self.win.withdraw()
 
