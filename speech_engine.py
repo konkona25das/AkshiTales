@@ -1,5 +1,5 @@
 
-"""Offline text-to-speech using pyttsx3 in a worker thread."""
+"""Offline text-to-speech using pyttsx3 and Windows SAPI5."""
 
 import queue
 import threading
@@ -20,25 +20,32 @@ class SpeechEngine:
         )
         self._thread.start()
 
-        # Wait until the speech engine has initialized.
-        self._ready.wait(timeout=10)
+        self._ready.wait(timeout=15)
 
-        if self._error:
-            print(f"[speech] Initialization failed: {self._error}")
-        elif self._engine is not None:
+        if self._engine is not None:
             print("[speech] Engine initialized successfully.")
+        else:
+            print(f"[speech] Engine unavailable: {self._error}")
 
     def _worker(self):
+        import pythoncom
+
+        com_initialized = False
+
         try:
+            # Initialize COM in this worker thread.
+            pythoncom.CoInitialize()
+            com_initialized = True
+
             import pyttsx3
 
-            # Initialize inside the worker thread.
             engine = pyttsx3.init("sapi5")
-
             engine.setProperty("rate", settings.SPEECH_RATE)
             engine.setProperty("volume", settings.SPEECH_VOLUME)
 
             self._engine = engine
+
+            print("[speech] SAPI5 engine ready.")
 
         except Exception as exc:
             self._error = exc
@@ -48,26 +55,33 @@ class SpeechEngine:
             self._ready.set()
 
         if self._engine is None:
+            if com_initialized:
+                pythoncom.CoUninitialize()
             return
 
-        while True:
-            text = self._queue.get()
-
-            if text is None:
-                break
-
-            try:
-                print(f"[speech] Speaking: {text}")
-                self._engine.say(text)
-                self._engine.runAndWait()
-
-            except Exception as exc:
-                print(f"[speech] Playback error: {exc}")
-
         try:
-            self._engine.stop()
-        except Exception:
-            pass
+            while True:
+                text = self._queue.get()
+
+                if text is None:
+                    break
+
+                try:
+                    print(f"[speech] Speaking: {text}")
+                    self._engine.say(text)
+                    self._engine.runAndWait()
+
+                except Exception as exc:
+                    print(f"[speech] Playback error: {exc}")
+
+        finally:
+            try:
+                self._engine.stop()
+            except Exception:
+                pass
+
+            if com_initialized:
+                pythoncom.CoUninitialize()
 
     def _drain(self):
         while True:
@@ -82,15 +96,16 @@ class SpeechEngine:
         if not text or self._stopping:
             return
 
-        if not self._ready.wait(timeout=10):
-            print("[speech] Engine initialization timed out.")
+        if not self._ready.wait(timeout=15):
+            print("[speech] Initialization timed out.")
             return
 
         if self._engine is None:
-            print("[speech] Engine unavailable.")
+            print("[speech] Cannot speak: engine unavailable.")
             return
 
         self._drain()
+        print(f"[speech] Queued: {text}")
         self._queue.put(text)
 
     def stop(self):
@@ -99,10 +114,6 @@ class SpeechEngine:
 
         self._drain()
 
-        # Do not call engine.stop() from the GUI thread.
-        # The worker thread owns the engine.
-        self._queue.put("")
-
     def shutdown(self):
         if self._stopping:
             return
@@ -110,5 +121,4 @@ class SpeechEngine:
         self._stopping = True
         self._drain()
         self._queue.put(None)
-
-        self._thread.join(timeout=3)
+        self._thread.join(timeout=5)

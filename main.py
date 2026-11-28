@@ -143,6 +143,7 @@ class App:
         self._refresh_sentence()
         if settings.SPEAK_WORD_ON_SELECT:
             self.speech.speak(word)
+  
 
     def on_action(self, action: str):
         if action == "Speak":
@@ -155,6 +156,7 @@ class App:
             self.words.clear()
             self.speech.stop()
             self._refresh_sentence()
+    
 
     # ---------------------------------------------------------- calibration
     def start_calibration(self):
