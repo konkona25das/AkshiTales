@@ -254,4 +254,4 @@ class EyeTracker:
     def close(self):
         self.cap.release()
         self.detector.close()
-        cv2.destroyAllWindows()
+        cv2.destroyAllWindows() 
