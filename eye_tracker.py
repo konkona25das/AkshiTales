@@ -5,6 +5,7 @@ Produces two roll-invariant numbers per frame:
     v - vertical iris offset from the eye's centre line (positive = looking down)
 Both eyes are averaged. Blinks and lost faces return None.
 """
+import sys
 from dataclasses import dataclass
 from typing import Optional
 
@@ -28,18 +29,52 @@ class EyeFeatures:
     openness: float
 
 
+def _open_camera():
+    """Open the webcam. On Windows the default MSMF backend can hang for a
+    minute or more, so DirectShow is tried first."""
+    index = settings.CAMERA_INDEX
+    backends = []
+    if sys.platform.startswith("win"):
+        backends.append(("DirectShow", cv2.CAP_DSHOW))
+    backends.append(("default", cv2.CAP_ANY))
+
+    for name, api in backends:
+        print(f"[camera] opening camera {index} ({name} backend)...", flush=True)
+        cap = cv2.VideoCapture(index, api)
+        if cap.isOpened():
+            cap.set(cv2.CAP_PROP_FRAME_WIDTH, settings.FRAME_WIDTH)
+            cap.set(cv2.CAP_PROP_FRAME_HEIGHT, settings.FRAME_HEIGHT)
+            ok, _ = cap.read()                  # warm-up / sanity check
+            if ok:
+                print("[camera] camera is working", flush=True)
+                return cap
+            print(f"[camera] opened but returned no frames ({name})", flush=True)
+        cap.release()
+    raise RuntimeError(
+        f"Could not read from camera {index}. Close other apps using the camera "
+        "(Zoom, Teams, browser tabs) or change CAMERA_INDEX in settings.py."
+    )
+
+
+def _face_mesh_module():
+    if hasattr(mp, "solutions"):
+        return mp.solutions.face_mesh
+    try:                                        # some builds hide it here
+        from mediapipe.python.solutions import face_mesh
+        return face_mesh
+    except Exception:
+        raise RuntimeError(
+            "This MediaPipe version has no Face Mesh 'solutions' API. "
+            'Install an older one:  pip install "mediapipe<0.10.20"'
+        )
+
+
 class EyeTracker:
     def __init__(self):
-        self.cap = cv2.VideoCapture(settings.CAMERA_INDEX)
-        if not self.cap.isOpened():
-            raise RuntimeError(
-                f"Could not open camera {settings.CAMERA_INDEX}. "
-                "Check CAMERA_INDEX in settings.py."
-            )
-        self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, settings.FRAME_WIDTH)
-        self.cap.set(cv2.CAP_PROP_FRAME_HEIGHT, settings.FRAME_HEIGHT)
+        self.cap = _open_camera()
 
-        self.face_mesh = mp.solutions.face_mesh.FaceMesh(
+        print("[tracker] loading MediaPipe face mesh...", flush=True)
+        self.face_mesh = _face_mesh_module().FaceMesh(
             max_num_faces=1,
             refine_landmarks=True,
             min_detection_confidence=settings.MIN_DETECTION_CONFIDENCE,
@@ -47,6 +82,11 @@ class EyeTracker:
         )
         self._frame = None
         self._status = ""
+
+    @property
+    def status(self) -> str:
+        """Short human-readable tracking state ('no face', 'blink', ...)."""
+        return self._status
 
     # ------------------------------------------------------------------
     @staticmethod

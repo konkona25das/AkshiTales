@@ -33,15 +33,17 @@ class Calibration:
         ys = [self.sh * (m + (1 - 2 * m) * i / (n - 1)) for i in range(n)]
         self.points = [(x, y) for y in ys for x in xs]
 
+        self.status = ""
         self.index = 0
         self.samples = []
         self.buffer = []
         self.t0 = time.monotonic()
 
     # ------------------------------------------------------------------
-    def update(self, feat):
+    def update(self, feat, status: str = ""):
         if self.done:
             return
+        self.status = status
         now = time.monotonic()
         elapsed = now - self.t0
         settle = settings.CALIBRATION_SETTLE_SECONDS
@@ -71,6 +73,9 @@ class Calibration:
                       text="Keep your head still and look at the dot  (Esc to skip)")
         c.create_text(self.sw / 2, 80, fill="#888888", font=(settings.FONT_FAMILY, 14),
                       text=f"Point {self.index + 1} of {len(self.points)}")
+        if self.status in ("no face", "no eyes", "camera read failed"):
+            c.create_text(self.sw / 2, 120, fill="#ff5252", font=(settings.FONT_FAMILY, 18),
+                          text=f"Tracking problem: {self.status}. Face the camera in good light.")
         r_out = 34 - 22 * min(elapsed / total, 1.0)
         collecting = elapsed >= settle
         c.create_oval(x - r_out, y - r_out, x + r_out, y + r_out,
