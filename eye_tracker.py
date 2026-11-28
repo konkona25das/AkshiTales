@@ -11,12 +11,14 @@ Two MediaPipe back-ends are supported:
     * the legacy mp.solutions.face_mesh API - used automatically if present.
 Both give the same 468 face landmarks + 10 iris landmarks.
 """
+from collections import deque
+from dataclasses import dataclass
+import math
 import os
 import sys
 import time
-import urllib.request
-from dataclasses import dataclass
 from typing import Optional
+import urllib.request
 
 import cv2
 import mediapipe as mp
@@ -41,6 +43,9 @@ class EyeFeatures:
     h: float
     v: float
     openness: float
+    head_x: float = 0.5
+    head_y: float = 0.5
+    eye_scale: float = 0.1
 
 
 # ---------------------------------------------------------------- camera
@@ -168,6 +173,11 @@ class EyeTracker:
         print("[tracker] face detector ready", flush=True)
         self._frame = None
         self._status = ""
+        self._open_buf = deque(maxlen=3)
+        self._h_buf = deque(maxlen=settings.EYE_MEDIAN_WINDOW)
+        self._v_buf = deque(maxlen=settings.EYE_MEDIAN_WINDOW)
+        self._in_blink = False
+        self._settle_left = 0
 
     @property
     def status(self) -> str:
@@ -212,6 +222,11 @@ class EyeTracker:
         self._frame = frame
         if lm is None:
             self._status = "no face"
+            self._open_buf.clear()
+            self._h_buf.clear()
+            self._v_buf.clear()
+            self._in_blink = False
+            self._settle_left = 0
             return None
         if len(lm) <= EYE_B["iris"]:
             self._status = "no iris landmarks"
@@ -223,19 +238,49 @@ class EyeTracker:
             self._status = "no eyes"
             return None
 
-        feat = EyeFeatures(
-            h=float(np.mean([e.h for e in eyes])),
-            v=float(np.mean([e.v for e in eyes])),
-            openness=float(np.mean([e.openness for e in eyes])),
-        )
+        raw_h = float(np.mean([e.h for e in eyes]))
+        raw_v = float(np.mean([e.v for e in eyes]))
+        raw_open = float(np.mean([e.openness for e in eyes]))
+
+        p_left = lm[EYE_A["left_corner"]]
+        p_right = lm[EYE_B["right_corner"]]
+        head_x = float((p_left.x + p_right.x) * 0.5)
+        head_y = float((p_left.y + p_right.y) * 0.5)
+        eye_scale = float(math.hypot(p_right.x - p_left.x, p_right.y - p_left.y))
 
         for idx in (EYE_A, EYE_B):
             p = lm[idx["iris"]]
             cv2.circle(frame, (int(p.x * w), int(p.y * h)), 3, (0, 255, 0), -1)
 
-        if feat.openness < settings.BLINK_THRESHOLD:
+        self._open_buf.append(raw_open)
+        smooth_open = float(np.median(self._open_buf))
+        if self._in_blink:
+            if smooth_open >= settings.BLINK_THRESHOLD * settings.BLINK_HYSTERESIS:
+                self._in_blink = False
+                self._settle_left = settings.POST_BLINK_SETTLE_FRAMES
+            else:
+                self._status = "blink"
+                return None
+        elif smooth_open < settings.BLINK_THRESHOLD:
+            self._in_blink = True
             self._status = "blink"
             return None
+
+        if self._settle_left > 0:
+            self._settle_left -= 1
+            self._status = "settling"
+            return None
+
+        self._h_buf.append(raw_h)
+        self._v_buf.append(raw_v)
+        feat = EyeFeatures(
+            h=float(np.median(self._h_buf)),
+            v=float(np.median(self._v_buf)),
+            openness=smooth_open,
+            head_x=head_x,
+            head_y=head_y,
+            eye_scale=eye_scale,
+        )
 
         self._status = f"h={feat.h:.2f} v={feat.v:+.2f}"
         return feat
