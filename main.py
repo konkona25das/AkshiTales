@@ -41,6 +41,7 @@ class App:
         self.running = True
         self.calibration = None
 
+        print("[main] starting akshiTales...", flush=True)
         self.speech = SpeechEngine()
         self.tracker = EyeTracker()
         self.mapper = GazeMapper(self.root.winfo_screenwidth(), self.root.winfo_screenheight())
@@ -53,7 +54,11 @@ class App:
         self.root.update()
 
         if force_calibration or not self.mapper.load():
+            print("[main] starting calibration (Esc to skip)", flush=True)
             self.start_calibration()
+        else:
+            print("[main] loaded saved calibration", flush=True)
+        print("[main] ready", flush=True)
         self.tick()
 
     # ------------------------------------------------------- communication
@@ -104,7 +109,7 @@ class App:
             self.tracker.show_preview()
 
         if self.calibration is not None:
-            self.calibration.update(feat)
+            self.calibration.update(feat, self.tracker.status)
         else:
             point = self.mapper.predict(feat)
             target = None
