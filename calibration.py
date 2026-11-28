@@ -58,6 +58,8 @@ class Calibration:
             if len(self.buffer) >= settings.CALIBRATION_MIN_SAMPLES:
                 h, v = np.median(np.array(self.buffer), axis=0)
                 self.samples.append((float(h), float(v), x, y))
+                print(f"[calibration] point {self.index + 1}/{len(self.points)} captured "
+                      f"(h={h:.3f}, v={v:.3f})", flush=True)
                 self.index += 1
                 if self.index >= len(self.points):
                     self._finish(aborted=False)
