@@ -33,9 +33,7 @@ python main.py --recalibrate    # force a fresh calibration
 Keys: `Esc` quit, `C` recalibrate from the main screen.
 Mouse clicks on tiles also work, which is handy for testing without a camera.
 
-Note: `eye_tracker.py` uses the `mp.solutions.face_mesh` API. If your MediaPipe
-version no longer ships `mp.solutions`, install a version that does
-(for example `pip install "mediapipe<0.10.20"`).
+Note: `eye_tracker.py` works with both old and new MediaPipe. On current MediaPipe it uses the FaceLandmarker API and downloads a ~4 MB model to `assets/face_landmarker.task` on first run (needs internet once).
 
 ## How it works
 

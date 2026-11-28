@@ -36,7 +36,7 @@ SPEECH_VOLUME = 1.0
 SPEAK_WORD_ON_SELECT = True         # speak each word as it is chosen
 
 # ------------------------------------------------------------------- GUI
-FULLSCREEN = True
+FULLSCREEN = False
 SHOW_GAZE_CURSOR = True             # small red dot showing estimated gaze
 WINDOW_TITLE = "akshiTales"
 WORD_GRID = [

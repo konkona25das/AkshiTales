@@ -1,11 +1,20 @@
-"""Eye detection using MediaPipe Face Mesh + OpenCV.
+"""Eye detection using MediaPipe + OpenCV.
 
 Produces two roll-invariant numbers per frame:
     h - horizontal iris position inside the eye (0 = image-left corner, 1 = image-right corner)
     v - vertical iris offset from the eye's centre line (positive = looking down)
 Both eyes are averaged. Blinks and lost faces return None.
+
+Two MediaPipe back-ends are supported:
+    * the modern Tasks API (FaceLandmarker) - works on current MediaPipe and
+      new Python versions; downloads a ~4 MB model file on first run;
+    * the legacy mp.solutions.face_mesh API - used automatically if present.
+Both give the same 468 face landmarks + 10 iris landmarks.
 """
+import os
 import sys
+import time
+import urllib.request
 from dataclasses import dataclass
 from typing import Optional
 
@@ -15,11 +24,16 @@ import numpy as np
 
 import settings
 
-# Face Mesh landmark indices (refine_landmarks=True adds the iris points 468+).
+# Face landmark indices (iris points 468+ exist in both back-ends).
 # "left_corner"/"right_corner" are the corners as they appear in the image,
 # so both eyes share the same axis direction and h/v can be averaged safely.
 EYE_A = dict(left_corner=33, right_corner=133, upper=159, lower=145, iris=468)
 EYE_B = dict(left_corner=362, right_corner=263, upper=386, lower=374, iris=473)
+
+MODEL_URL = ("https://storage.googleapis.com/mediapipe-models/face_landmarker/"
+             "face_landmarker/float16/1/face_landmarker.task")
+MODEL_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                          "assets", "face_landmarker.task")
 
 
 @dataclass
@@ -29,6 +43,7 @@ class EyeFeatures:
     openness: float
 
 
+# ---------------------------------------------------------------- camera
 def _open_camera():
     """Open the webcam. On Windows the default MSMF backend can hang for a
     minute or more, so DirectShow is tried first."""
@@ -56,30 +71,101 @@ def _open_camera():
     )
 
 
-def _face_mesh_module():
-    if hasattr(mp, "solutions"):
-        return mp.solutions.face_mesh
-    try:                                        # some builds hide it here
-        from mediapipe.python.solutions import face_mesh
-        return face_mesh
-    except Exception:
-        raise RuntimeError(
-            "This MediaPipe version has no Face Mesh 'solutions' API. "
-            'Install an older one:  pip install "mediapipe<0.10.20"'
-        )
+# ------------------------------------------------------- landmark back-ends
+class _LegacyDetector:
+    """mp.solutions.face_mesh (older MediaPipe)."""
 
-
-class EyeTracker:
     def __init__(self):
-        self.cap = _open_camera()
-
-        print("[tracker] loading MediaPipe face mesh...", flush=True)
-        self.face_mesh = _face_mesh_module().FaceMesh(
+        self._fm = mp.solutions.face_mesh.FaceMesh(
             max_num_faces=1,
             refine_landmarks=True,
             min_detection_confidence=settings.MIN_DETECTION_CONFIDENCE,
             min_tracking_confidence=settings.MIN_TRACKING_CONFIDENCE,
         )
+
+    def detect(self, rgb):
+        rgb.flags.writeable = False
+        res = self._fm.process(rgb)
+        return res.multi_face_landmarks[0].landmark if res.multi_face_landmarks else None
+
+    def close(self):
+        self._fm.close()
+
+
+def _ensure_model() -> str:
+    if os.path.exists(MODEL_PATH) and os.path.getsize(MODEL_PATH) > 1_000_000:
+        return MODEL_PATH
+    os.makedirs(os.path.dirname(MODEL_PATH), exist_ok=True)
+    print("[tracker] downloading face landmark model (one time, ~4 MB)...", flush=True)
+    tmp = MODEL_PATH + ".part"
+    try:
+        with urllib.request.urlopen(MODEL_URL, timeout=30) as resp, open(tmp, "wb") as out:
+            total = int(resp.headers.get("Content-Length") or 0)
+            done, last = 0, time.monotonic()
+            while True:
+                chunk = resp.read(1 << 16)
+                if not chunk:
+                    break
+                out.write(chunk)
+                done += len(chunk)
+                if time.monotonic() - last > 1.0:
+                    last = time.monotonic()
+                    print(f"[tracker]   {done / 1e6:.1f} / {total / 1e6:.1f} MB", flush=True)
+        os.replace(tmp, MODEL_PATH)
+    except Exception as exc:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+        raise RuntimeError(
+            f"Could not download the face model ({exc}).\n"
+            f"Download this file in your browser:\n  {MODEL_URL}\n"
+            f"and save it as:\n  {MODEL_PATH}"
+        )
+    return MODEL_PATH
+
+
+class _TasksDetector:
+    """MediaPipe Tasks FaceLandmarker (current MediaPipe)."""
+
+    def __init__(self):
+        from mediapipe.tasks.python import BaseOptions
+        from mediapipe.tasks.python import vision
+
+        options = vision.FaceLandmarkerOptions(
+            base_options=BaseOptions(model_asset_path=_ensure_model()),
+            running_mode=vision.RunningMode.VIDEO,
+            num_faces=1,
+            min_face_detection_confidence=settings.MIN_DETECTION_CONFIDENCE,
+            min_face_presence_confidence=settings.MIN_DETECTION_CONFIDENCE,
+            min_tracking_confidence=settings.MIN_TRACKING_CONFIDENCE,
+        )
+        self._lm = vision.FaceLandmarker.create_from_options(options)
+        self._ts = 0
+
+    def detect(self, rgb):
+        image = mp.Image(image_format=mp.ImageFormat.SRGB, data=np.ascontiguousarray(rgb))
+        self._ts = max(self._ts + 1, int(time.monotonic() * 1000))   # must increase
+        res = self._lm.detect_for_video(image, self._ts)
+        return res.face_landmarks[0] if res.face_landmarks else None
+
+    def close(self):
+        self._lm.close()
+
+
+def _make_detector():
+    if hasattr(mp, "solutions"):
+        print("[tracker] using MediaPipe legacy face mesh", flush=True)
+        return _LegacyDetector()
+    print("[tracker] using MediaPipe FaceLandmarker (Tasks API)", flush=True)
+    return _TasksDetector()
+
+
+# ----------------------------------------------------------------- tracker
+class EyeTracker:
+    def __init__(self):
+        self.cap = _open_camera()
+        print("[tracker] loading face detector...", flush=True)
+        self.detector = _make_detector()
+        print("[tracker] face detector ready", flush=True)
         self._frame = None
         self._status = ""
 
@@ -121,15 +207,16 @@ class EyeTracker:
 
         h, w = frame.shape[:2]
         rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-        rgb.flags.writeable = False
-        result = self.face_mesh.process(rgb)
+        lm = self.detector.detect(rgb)
 
         self._frame = frame
-        if not result.multi_face_landmarks:
+        if lm is None:
             self._status = "no face"
             return None
+        if len(lm) <= EYE_B["iris"]:
+            self._status = "no iris landmarks"
+            return None
 
-        lm = result.multi_face_landmarks[0].landmark
         eyes = [self._eye_features(lm, EYE_A, w, h), self._eye_features(lm, EYE_B, w, h)]
         eyes = [e for e in eyes if e is not None]
         if not eyes:
@@ -166,5 +253,5 @@ class EyeTracker:
 
     def close(self):
         self.cap.release()
-        self.face_mesh.close()
+        self.detector.close()
         cv2.destroyAllWindows()
