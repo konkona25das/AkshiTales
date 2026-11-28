@@ -1,4 +1,4 @@
-"""Home screen: choose what to do (selected by gaze dwell or mouse click)."""
+
 import tkinter as tk
 from typing import Callable, Dict, Tuple
 
@@ -6,7 +6,6 @@ import settings
 from communication_gui import Tile
 
 CHOICES = [
-    # (tile id, label, row, column, is_action)
     ("choice:communicate", "Communicate", 0, 0, False),
     ("choice:control", "Control Computer", 0, 1, False),
     ("choice:recalibrate", "Recalibrate", 1, 0, True),

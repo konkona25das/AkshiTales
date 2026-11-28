@@ -1,13 +1,3 @@
-"""Operating-system actions used by computer-control mode.
-
-Windows: implemented with ctypes only (no extra packages). Coordinates stay
-consistent with Tkinter because both live in the same DPI context.
-macOS / Linux: best effort through pyautogui (pip install pyautogui).
-
-Everything that touches a *window* (minimize, maximize, close) acts on the
-current foreground window - the control toolbar never takes focus, so that is
-the application the user was last working in.
-"""
 import os
 import sys
 import time
@@ -43,7 +33,6 @@ MOUSEEVENTF_WHEEL = 0x0800
 VK = {"alt": 0x12, "tab": 0x09, "win": 0x5B, "d": 0x44, "left": 0x25}
 _PROTECTED_CLASSES = {"Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd"}
 
-# pyautogui hotkeys for non-Windows systems (best effort)
 _HOTKEYS = {
     "mac":   {"minimize": ("command", "m"), "maximize": ("ctrl", "command", "f"),
               "close": ("command", "w"), "switch": ("command", "tab"),
@@ -55,7 +44,6 @@ _HOTKEYS = {
 
 
 def _style_window(win, extra_style: int):
-    """Add extended window styles to a Tk toplevel (Windows only)."""
     if not IS_WIN:
         return
     win.update_idletasks()
@@ -69,12 +57,10 @@ def _style_window(win, extra_style: int):
 
 
 def make_noactivate(win):
-    """Clicks/gaze on this window never steal focus from the user's app."""
     _style_window(win, WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW)
 
 
 def make_clickthrough(win):
-    """Mouse clicks pass straight through this window."""
     _style_window(win, WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW)
 
 
@@ -87,12 +73,11 @@ class SystemActions:
             except ImportError:
                 raise RuntimeError("Computer control on this system needs pyautogui: "
                                    "pip install pyautogui")
-            pyautogui.FAILSAFE = False      # gaze in a corner must not abort
+            pyautogui.FAILSAFE = False     
             pyautogui.PAUSE = 0
             self._pg = pyautogui
             self._keys = _HOTKEYS["mac" if IS_MAC else "linux"]
 
-    # ------------------------------------------------------------- mouse
     def move(self, x: float, y: float):
         if IS_WIN:
             _u.SetCursorPos(int(x), int(y))
@@ -113,13 +98,11 @@ class SystemActions:
                 time.sleep(0.06)
 
     def scroll(self, notches: int):
-        """Positive = scroll up, negative = scroll down."""
         if IS_WIN:
             _u.mouse_event(MOUSEEVENTF_WHEEL, 0, 0, (notches * 120) & 0xFFFFFFFF, 0)
         else:
             self._pg.scroll(notches * 3, _pause=False)
 
-    # ----------------------------------------------------------- hotkeys
     def _win_hotkey(self, *names):
         codes = [VK[n] for n in names]
         for c in codes:
@@ -141,10 +124,7 @@ class SystemActions:
 
     def back(self):
         self._hotkey("back", ("alt", "left"))
-
-    # ----------------------------------------------------------- windows
     def _target_window(self):
-        """Foreground window, unless it is ours or part of the desktop shell."""
         hwnd = _u.GetForegroundWindow()
         if not hwnd:
             return None
@@ -178,6 +158,6 @@ class SystemActions:
         if IS_WIN:
             hwnd = self._target_window()
             if hwnd:
-                _u.PostMessageW(hwnd, WM_CLOSE, 0, 0)   # polite close, apps can ask to save
+                _u.PostMessageW(hwnd, WM_CLOSE, 0, 0)   
         else:
             self._hotkey("close", ())

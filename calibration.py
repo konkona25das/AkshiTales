@@ -1,8 +1,3 @@
-"""9-point eye calibration shown in a fullscreen Tkinter window.
-
-The controller calls update(features) on every tick; this class never blocks.
-For each dot: wait for the eyes to settle, collect samples, store the median.
-"""
 import time
 import tkinter as tk
 
@@ -39,7 +34,6 @@ class Calibration:
         self.buffer = []
         self.t0 = time.monotonic()
 
-    # ------------------------------------------------------------------
     def update(self, feat, status: str = ""):
         if self.done:
             return
@@ -99,4 +93,3 @@ class Calibration:
         self.win.destroy()
         self.on_done(ok)
 
-        #Hello I did push the code to the repo.

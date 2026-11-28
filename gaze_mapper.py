@@ -1,10 +1,3 @@
-"""Converts iris features (h, v) into stabilized screen coordinates.
-
-A second-order polynomial is fitted to calibration samples (with optional
-head-pose/scale compensation terms). Predictions use anisotropic outlier
-rejection, jump confirmation, One-Euro adaptive filtering, speed capping,
-a fixation deadzone, and sticky tile-boundary hysteresis.
-"""
 from collections import deque
 import json
 import math
@@ -15,11 +8,10 @@ import numpy as np
 
 import settings
 
-Region = Tuple[float, float, float, float]  # x1, y1, x2, y2 (screen pixels)
+Region = Tuple[float, float, float, float]  
 
 
 class _OneEuro1D:
-    """Adaptive low-pass filter: steady on fixation, responsive on saccades."""
 
     def __init__(self, min_cutoff: float, beta: float, d_cutoff: float):
         self.min_cutoff = min_cutoff
@@ -89,7 +81,6 @@ class GazeMapper:
         self._candidate_tile: Optional[str] = None
         self._candidate_count = 0
 
-    # ------------------------------------------------------------ model
     @property
     def calibrated(self) -> bool:
         return self.coef_x is not None
@@ -113,7 +104,6 @@ class GazeMapper:
         return np.array(base)
 
     def fit(self, samples: Iterable[Tuple[float, ...]]):
-        """samples: (h, v, sx, sy) or (h, v, head_x, head_y, eye_scale, sx, sy)."""
         data = np.array(list(samples), dtype=float)
         if len(data) < 6:
             raise ValueError("Need at least 6 calibration points")
@@ -134,7 +124,7 @@ class GazeMapper:
 
         lam = 1e-3
         reg = lam * np.eye(A.shape[1])
-        reg[0, 0] = 0.0  # don't penalise bias
+        reg[0, 0] = 0.0  
         if has_head:
             for idx in range(6, A.shape[1]):
                 reg[idx, idx] = settings.HEAD_REG_LAMBDA
@@ -143,7 +133,6 @@ class GazeMapper:
         self.coef_y = np.linalg.solve(A.T @ A + reg, A.T @ data[:, sy_col])
         self.reset_smoothing()
 
-    # ---------------------------------------------------------- predict
     def reset_smoothing(self):
         self._fx.reset()
         self._fy.reset()
@@ -160,8 +149,6 @@ class GazeMapper:
         """Return stabilized (x, y) screen position, or None on blink/lost face."""
         if not self.calibrated or feat is None:
             return None
-
-        # Anisotropic outlier gate in calibrated eye-feature units
         if self._last_eye is not None:
             zh = (feat.h - self._last_eye[0]) / max(float(self.sd[0]), 1e-4)
             zv = (feat.v - self._last_eye[1]) / max(float(self.sd[1]), 1e-4)
@@ -179,7 +166,6 @@ class GazeMapper:
         raw_y = float(np.clip(d @ self.coef_y, 0, self.screen_h - 1))
         now = time.monotonic()
 
-        # Screen-space jump confirmation for large teleports
         if self._screen_anchor is not None:
             dist = math.hypot(
                 raw_x - self._screen_anchor[0], raw_y - self._screen_anchor[1]
@@ -226,13 +212,11 @@ class GazeMapper:
         self._screen_anchor = (sx, sy)
         return self._screen_anchor
 
-    # ----------------------------------------------------------- region
     def locate(
         self,
         point: Optional[Tuple[float, float]],
         regions: Dict[str, Region],
     ) -> Optional[str]:
-        """Return the id of the GUI region containing point, with sticky hysteresis."""
         if point is None:
             self._candidate_tile = None
             self._candidate_count = 0
@@ -269,7 +253,6 @@ class GazeMapper:
 
         return self._active_tile
 
-    # ------------------------------------------------------ persistence
     def save(self, path: str = settings.CALIBRATION_FILE):
         if not self.calibrated:
             return
@@ -290,7 +273,7 @@ class GazeMapper:
             with open(path) as f:
                 d = json.load(f)
             if d["screen"] != [self.screen_w, self.screen_h]:
-                return False  # different screen size
+                return False  
             self.mu, self.sd = np.array(d["mu"]), np.array(d["sd"])
             self.coef_x, self.coef_y = np.array(d["coef_x"]), np.array(d["coef_y"])
             self.reset_smoothing()

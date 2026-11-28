@@ -1,18 +1,4 @@
-﻿"""akshiTales - eye-tracking AAC communicator + hands-free computer control.
-
-Home screen -> Communicate : look -> select (dwell) -> build sentence -> speak
-            -> Control Computer : eyes as a mouse, with a toolbar for
-                                  click / scroll / minimize / maximize / close
-
-Run:   python main.py              (reuses saved calibration if present)
-       python main.py --recalibrate
-Keys:  Esc = quit,  C = recalibrate (from the main screen)
-
-The window opens immediately with a "Loading..." message; the heavy parts
-(OpenCV, MediaPipe, camera, model download) load afterwards, and any error is
-shown in the window as well as in the terminal.
-"""
-import argparse
+﻿import argparse
 import time
 import tkinter as tk
 import traceback
@@ -37,7 +23,7 @@ class App:
         self.words = []
         self.running = True
         self.calibration = None
-        self.mode = None                  # None | 'menu' | 'communicate' | 'control'
+        self.mode = None                 
         self.menu = self.control = None
         self.selections = {}
         self._last_log = 0.0
@@ -63,7 +49,6 @@ class App:
         print("[main] window is open, loading components...", flush=True)
         self.root.after(200, self._load)
 
-    # ------------------------------------------------------------- startup
     def _bring_to_front(self):
         """Make sure the window is not hidden behind VS Code / the terminal."""
         self.root.lift()
@@ -131,7 +116,7 @@ class App:
                 self.set_mode("menu")
             print("[main] ready", flush=True)
             self.tick()
-        except Exception as exc:                       # show the problem on screen
+        except Exception as exc:                      
             traceback.print_exc()
             self._show_error(exc)
 
@@ -145,7 +130,6 @@ class App:
                  ).pack(expand=True, fill="both", padx=30, pady=30)
         self.root.update()
 
-    # ------------------------------------------------------- communication
     def _refresh_sentence(self):
         self.gui.set_sentence(format_sentence(self.words))
 
@@ -170,7 +154,6 @@ class App:
             self.speech.stop()
             self.set_mode("menu")
 
-    # ---------------------------------------------------------------- modes
     def on_menu_choice(self, choice: str):
         if choice == "communicate":
             self.set_mode("communicate")
@@ -207,13 +190,13 @@ class App:
         self.menu.hide()
 
         if mode == "control":
-            try:                                   # close the debug camera window
+            try:                                   
                 import cv2
                 cv2.destroyAllWindows()
             except Exception:
                 pass
-            self.gui.show_cursor(False)            # the real OS cursor follows the gaze
-            self.root.withdraw()                   # get out of the user's way
+            self.gui.show_cursor(False)            
+            self.root.withdraw()                   
             self.control.start()
         else:
             self.root.deiconify()
@@ -224,7 +207,6 @@ class App:
         self.mode = mode
         print(f"[main] mode: {mode}", flush=True)
 
-    # ---------------------------------------------------------- calibration
     def start_calibration(self):
         if self.calibration is not None or self.gui is None:
             return
@@ -241,10 +223,9 @@ class App:
             print("[main] calibration skipped - gaze selection disabled "
                   "(mouse clicks still work). Press C to calibrate.")
         self.root.focus_force()
-        if self.mode is None:                          # first start: go to the home screen
+        if self.mode is None:                         
             self.set_mode("menu")
 
-    # ------------------------------------------------------------ main loop
     def tick(self):
         if not self.running:
             return
@@ -257,7 +238,7 @@ class App:
     def _tick_once(self):
         feat = self.tracker.read()
         now = time.monotonic()
-        if now - self._last_log > 2.0:                  # heartbeat in the terminal
+        if now - self._last_log > 2.0:                 
             self._last_log = now
             mode = "calibrating" if self.calibration is not None else self.mode
             print(f"[main] {mode} | tracker: {self.tracker.status or 'starting'}", flush=True)

@@ -1,16 +1,3 @@
-"""Eye detection using MediaPipe + OpenCV.
-
-Produces two roll-invariant numbers per frame:
-    h - horizontal iris position inside the eye (0 = image-left corner, 1 = image-right corner)
-    v - vertical iris offset from the eye's centre line (positive = looking down)
-Both eyes are averaged. Blinks and lost faces return None.
-
-Two MediaPipe back-ends are supported:
-    * the modern Tasks API (FaceLandmarker) - works on current MediaPipe and
-      new Python versions; downloads a ~4 MB model file on first run;
-    * the legacy mp.solutions.face_mesh API - used automatically if present.
-Both give the same 468 face landmarks + 10 iris landmarks.
-"""
 from collections import deque
 from dataclasses import dataclass
 import math
@@ -26,9 +13,6 @@ import numpy as np
 
 import settings
 
-# Face landmark indices (iris points 468+ exist in both back-ends).
-# "left_corner"/"right_corner" are the corners as they appear in the image,
-# so both eyes share the same axis direction and h/v can be averaged safely.
 EYE_A = dict(left_corner=33, right_corner=133, upper=159, lower=145, iris=468)
 EYE_B = dict(left_corner=362, right_corner=263, upper=386, lower=374, iris=473)
 
@@ -48,10 +32,7 @@ class EyeFeatures:
     eye_scale: float = 0.1
 
 
-# ---------------------------------------------------------------- camera
 def _open_camera():
-    """Open the webcam. On Windows the default MSMF backend can hang for a
-    minute or more, so DirectShow is tried first."""
     index = settings.CAMERA_INDEX
     backends = []
     if sys.platform.startswith("win"):
@@ -76,9 +57,7 @@ def _open_camera():
     )
 
 
-# ------------------------------------------------------- landmark back-ends
 class _LegacyDetector:
-    """mp.solutions.face_mesh (older MediaPipe)."""
 
     def __init__(self):
         self._fm = mp.solutions.face_mesh.FaceMesh(
@@ -129,7 +108,6 @@ def _ensure_model() -> str:
 
 
 class _TasksDetector:
-    """MediaPipe Tasks FaceLandmarker (current MediaPipe)."""
 
     def __init__(self):
         from mediapipe.tasks.python import BaseOptions
@@ -164,7 +142,6 @@ def _make_detector():
     return _TasksDetector()
 
 
-# ----------------------------------------------------------------- tracker
 class EyeTracker:
     def __init__(self):
         self.cap = _open_camera()
@@ -184,7 +161,6 @@ class EyeTracker:
         """Short human-readable tracking state ('no face', 'blink', ...)."""
         return self._status
 
-    # ------------------------------------------------------------------
     @staticmethod
     def _eye_features(lm, idx, w, h) -> Optional[EyeFeatures]:
         def pt(i):
@@ -198,8 +174,8 @@ class EyeTracker:
         width = float(np.linalg.norm(axis))
         if width < 1e-6:
             return None
-        u = axis / width                      # unit vector along the eye
-        n = np.array([-u[1], u[0]])           # perpendicular, points "down"
+        u = axis / width                     
+        n = np.array([-u[1], u[0]])           
         mid = (left + right) / 2.0
 
         hh = float((iris - left) @ u) / width
@@ -207,7 +183,6 @@ class EyeTracker:
         openness = float(np.linalg.norm(upper - lower)) / width
         return EyeFeatures(hh, vv, openness)
 
-    # ------------------------------------------------------------------
     def read(self) -> Optional[EyeFeatures]:
         """Grab one frame and return averaged eye features, or None."""
         ok, frame = self.cap.read()
@@ -285,7 +260,6 @@ class EyeTracker:
         self._status = f"h={feat.h:.2f} v={feat.v:+.2f}"
         return feat
 
-    # ------------------------------------------------------------------
     def show_preview(self):
         """Display the debug camera window (call once per tick)."""
         if self._frame is None:

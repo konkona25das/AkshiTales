@@ -1,16 +1,3 @@
-"""Eye detection v2.0 using MediaPipe + OpenCV with vibration & flicker stabilization.
-
-Drop-in replacement for eye_tracker.py (same EyeTracker API and EyeFeatures).
-Adds multi-stage stabilization to prevent cursor jumps caused by camera
-vibration, surrounding movement, landmark jitter, and eye flickering:
-    1. Rolling median filter (kills single-frame landmark spikes/flickers).
-    2. Outlier jump rejection (ignores implausible single-frame teleports).
-    3. One-Euro adaptive low-pass filter (heavy smoothing during fixation,
-       fast response when intentionally looking at a new word).
-    4. Micro-deadzone (suppresses tiny residual tremor while fixating).
-    5. Blink hysteresis + post-blink settling (prevents eyelid-edge vertical
-       spikes and threshold flickering from moving the cursor).
-"""
 from collections import deque
 from dataclasses import dataclass
 import math
@@ -26,9 +13,6 @@ import numpy as np
 
 import settings
 
-# Face landmark indices (iris points 468+ exist in both back-ends).
-# "left_corner"/"right_corner" are the corners as they appear in the image,
-# so both eyes share the same axis direction and h/v can be averaged safely.
 EYE_A = dict(left_corner=33, right_corner=133, upper=159, lower=145, iris=468)
 EYE_B = dict(left_corner=362, right_corner=263, upper=386, lower=374, iris=473)
 
@@ -42,15 +26,14 @@ MODEL_PATH = os.path.join(
     "face_landmarker.task",
 )
 
-# ------------------------------------------------- v2.0 stabilization tuning
-MEDIAN_WINDOW = 5             # frames for spike/flicker rejection
-MAX_STEP_JUMP = 0.22          # max plausible single-frame (h, v) delta
-ONE_EURO_MIN_CUTOFF = 0.8     # Hz: lower = steadier fixation
-ONE_EURO_BETA = 12.0          # higher = faster response to intentional saccades
-ONE_EURO_D_CUTOFF = 1.0       # Hz: derivative smoothing cutoff
-FIXATION_DEADZONE = 0.004     # ignore micro-jitter smaller than this
-BLINK_HYSTERESIS = 1.18       # openness must recover above threshold * factor
-POST_BLINK_SETTLE_FRAMES = 2  # skip frames right after blink while lid opens
+MEDIAN_WINDOW = 5            
+MAX_STEP_JUMP = 0.22        
+ONE_EURO_MIN_CUTOFF = 0.8     
+ONE_EURO_BETA = 12.0          
+ONE_EURO_D_CUTOFF = 1.0      
+FIXATION_DEADZONE = 0.004     
+BLINK_HYSTERESIS = 1.18       
+POST_BLINK_SETTLE_FRAMES = 2  
 
 
 @dataclass
@@ -61,7 +44,6 @@ class EyeFeatures:
 
 
 class _OneEuroFilter:
-    """Adaptive low-pass filter: steady on fixation, responsive on saccades."""
 
     def __init__(
         self,
@@ -107,12 +89,7 @@ class _OneEuroFilter:
         return x_hat
 
 
-# -------------------------------------------------------------------- camera
 def _open_camera():
-    """Open the webcam. On Windows the default MSMF backend can hang for a
-
-    minute or more, so DirectShow is tried first.
-    """
     index = settings.CAMERA_INDEX
     backends = []
     if sys.platform.startswith("win"):
@@ -137,7 +114,6 @@ def _open_camera():
     )
 
 
-# ---------------------------------------------------------- landmark back-ends
 class _LegacyDetector:
     """mp.solutions.face_mesh (older MediaPipe)."""
 
@@ -245,7 +221,6 @@ def _make_detector():
     return _TasksDetector()
 
 
-# -------------------------------------------------------------------- tracker
 class EyeTracker:
     """Stabilized eye tracker (v2.0) compatible with EyeTracker v1."""
 
@@ -274,7 +249,6 @@ class EyeTracker:
         """Short human-readable tracking state ('no face', 'blink', ...)."""
         return self._status
 
-    # ------------------------------------------------------------------
     @staticmethod
     def _eye_features(lm, idx, w, h) -> Optional[EyeFeatures]:
         def pt(i):
@@ -288,8 +262,8 @@ class EyeTracker:
         width = float(np.linalg.norm(axis))
         if width < 1e-6:
             return None
-        u = axis / width            # unit vector along the eye
-        n = np.array([-u[1], u[0]]) # perpendicular, points "down"
+        u = axis / width            
+        n = np.array([-u[1], u[0]]) 
         mid = (left + right) / 2.0
 
         hh = float((iris - left) @ u) / width
@@ -309,7 +283,6 @@ class EyeTracker:
         self._in_blink = False
         self._settle_left = 0
 
-    # ------------------------------------------------------------------
     def read(self) -> Optional[EyeFeatures]:
         """Grab one frame and return stabilized eye features, or None."""
         ok, frame = self.cap.read()
@@ -347,7 +320,6 @@ class EyeTracker:
             p = lm[idx["iris"]]
             cv2.circle(frame, (int(p.x * w), int(p.y * h)), 3, (0, 255, 0), -1)
 
-        # 1. Smooth openness and apply blink hysteresis
         self._open_buf.append(raw_open)
         smooth_open = float(np.median(self._open_buf))
 
@@ -363,13 +335,11 @@ class EyeTracker:
             self._status = "blink"
             return None
 
-        # Suppress eyelid-recovery vertical spikes right after a blink
         if self._settle_left > 0:
             self._settle_left -= 1
             self._status = "settling"
             return None
 
-        # 2. Reject single-frame outlier jumps (flicker / vibration spikes)
         if self._last_raw is not None:
             jump = math.hypot(raw_h - self._last_raw[0], raw_v - self._last_raw[1])
             if jump > MAX_STEP_JUMP and self._outlier_streak < 2:
@@ -381,18 +351,15 @@ class EyeTracker:
         self._outlier_streak = 0
         self._last_raw = (raw_h, raw_v)
 
-        # 3. Rolling median window to kill isolated frame jitter
         self._h_buf.append(raw_h)
         self._v_buf.append(raw_v)
         med_h = float(np.median(self._h_buf))
         med_v = float(np.median(self._v_buf))
 
-        # 4. One-Euro adaptive low-pass filter
         now = time.monotonic()
         filt_h = self._filter_h.filter(med_h, now)
         filt_v = self._filter_v.filter(med_v, now)
 
-        # 5. Micro-deadzone to eliminate sub-threshold vibration shimmer
         if self._last_out is not None:
             delta = math.hypot(filt_h - self._last_out[0], filt_v - self._last_out[1])
             if delta < FIXATION_DEADZONE:
@@ -402,7 +369,6 @@ class EyeTracker:
         self._status = f"v2 h={filt_h:.2f} v={filt_v:+.2f}"
         return EyeFeatures(filt_h, filt_v, smooth_open)
 
-    # ------------------------------------------------------------------
     def show_preview(self):
         """Display the debug camera window (call once per tick)."""
         if self._frame is None:

@@ -1,9 +1,3 @@
-"""Step-by-step self-test for akshiTales (no GUI).
-
-Run:  python diagnose.py
-It checks the camera, the face detector and iris tracking, saves a snapshot
-(diagnose_snapshot.jpg) and tells you which stage fails.
-"""
 import sys
 import time
 

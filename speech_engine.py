@@ -1,18 +1,3 @@
-"""Offline text-to-speech.
-
-Backends (settings.SPEECH_BACKEND, default "auto"):
-    "powershell" - Windows: one long-lived PowerShell process that speaks every
-                   line it receives with the built-in System.Speech voices.
-                   Reliable for repeated phrases and starts instantly after the
-                   first word. This is what "auto" uses on Windows.
-    "pyttsx3"    - the pyttsx3 library (a fresh engine per phrase). Used on
-                   macOS/Linux, or on Windows if PowerShell is unavailable.
-
-A worker thread does the speaking so the GUI stays responsive. A new request
-replaces any request still waiting in the queue.
-
-Self-test:   python speech_engine.py
-"""
 import os
 import queue
 import subprocess
@@ -27,10 +12,10 @@ IS_WINDOWS = sys.platform.startswith("win")
 class SpeechEngine:
     def __init__(self):
         self._queue: "queue.Queue[str | None]" = queue.Queue()
-        self._engine = None                 # current pyttsx3 engine (if any)
-        self._proc = None                   # PowerShell voice process (if any)
+        self._engine = None                
+        self._proc = None                  
         self._lock = threading.Lock()
-        self._killed = False                # True when stop() ended the process
+        self._killed = False                
         self._stopping = False
 
         cfg = getattr(settings, "SPEECH_BACKEND", "auto")
@@ -46,10 +31,7 @@ class SpeechEngine:
 
         self._thread = threading.Thread(target=self._worker, daemon=True)
         self._thread.start()
-
-    # ------------------------------------------------------ PowerShell voice
     def _ps_command(self):
-        # System.Speech rate runs -10..10 (0 = normal, about 170 words/min)
         rate = max(-10, min(10, round((settings.SPEECH_RATE - 170) / 20)))
         volume = max(0, min(100, int(settings.SPEECH_VOLUME * 100)))
         script = (
@@ -77,21 +59,20 @@ class SpeechEngine:
 
     def _say_powershell(self, text: str):
         proc = self._ps_ensure()
-        text = " ".join(text.split())            # one line, no stray newlines
+        text = " ".join(text.split())            
         try:
             proc.stdin.write(text + "\n")
             proc.stdin.flush()
-            reply = proc.stdout.readline()       # blocks until the phrase is spoken
+            reply = proc.stdout.readline()     
         except (OSError, ValueError):
             reply = ""
-        if reply == "":                          # process ended
+        if reply == "":                          
             with self._lock:
                 if self._proc is proc:
                     self._proc = None
             if not self._killed:
                 raise RuntimeError("the PowerShell voice process ended unexpectedly")
 
-    # --------------------------------------------------------------- pyttsx3
     def _say_pyttsx3(self, text: str):
         import pyttsx3
         engine = pyttsx3.init("sapi5") if IS_WINDOWS else pyttsx3.init()
@@ -115,10 +96,9 @@ class SpeechEngine:
         else:
             self._say_pyttsx3(text)
 
-    # ----------------------------------------------------------------- worker
     def _worker(self):
         pythoncom = None
-        if IS_WINDOWS:                       # COM must be initialised in this thread
+        if IS_WINDOWS:                
             try:
                 import pythoncom
                 pythoncom.CoInitialize()
@@ -127,7 +107,7 @@ class SpeechEngine:
         try:
             if self._backend == "powershell":
                 try:
-                    self._ps_ensure()        # warm up so the first word is quick
+                    self._ps_ensure()       
                 except Exception as exc:
                     self._fallback(exc)
             self._loop()
@@ -167,8 +147,6 @@ class SpeechEngine:
                 self._queue.get_nowait()
         except queue.Empty:
             pass
-
-    # -------------------------------------------------------------------- API
     def speak(self, text: str):
         """Speak a word or sentence (replaces anything still queued)."""
         text = text.strip()

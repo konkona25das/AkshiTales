@@ -1,8 +1,3 @@
-"""The word-selection screen (Tkinter).
-
-Tiles are Canvas widgets so a dwell-progress bar and highlight can be drawn.
-Clicking a tile with the mouse also works, which is handy for testing.
-"""
 import tkinter as tk
 from typing import Callable, Dict, Optional, Tuple
 
@@ -18,7 +13,7 @@ class Tile(tk.Canvas):
         self.hover = False
         self.progress = 0.0
         self.flashing = False
-        self.active = False          # e.g. the currently chosen tool
+        self.active = False         
         self.font = font
         self.bind("<Configure>", lambda e: self.redraw())
         self.bind("<Button-1>", lambda e: on_click())
@@ -64,7 +59,6 @@ class Tile(tk.Canvas):
 
 
 class GazeCursor:
-    """Tiny always-on-top red square showing the estimated gaze point."""
     SIZE = 16
 
     def __init__(self, root):
@@ -105,7 +99,7 @@ class CommunicationGUI:
 
         root.configure(bg=settings.COLOR_BG)
         outer = tk.Frame(root, bg=settings.COLOR_BG, padx=20, pady=20)
-        self.outer = outer              # shown/hidden by show() / hide()
+        self.outer = outer             
         outer.columnconfigure(0, weight=1)
         outer.rowconfigure(1, weight=1)
 
@@ -120,7 +114,6 @@ class CommunicationGUI:
                  anchor="w", bg=settings.COLOR_TILE, fg=settings.COLOR_TEXT,
                  height=1).pack(fill="x")
 
-        # word grid + action row share one grid so columns line up
         grid = tk.Frame(outer, bg=settings.COLOR_BG)
         grid.grid(row=1, column=0, sticky="nsew")
         n_rows = len(settings.WORD_GRID)
@@ -150,7 +143,6 @@ class CommunicationGUI:
         tile.grid(row=row, column=col, sticky="nsew", padx=6, pady=6)
         self.tiles[tile_id] = tile
 
-    # ------------------------------------------------------------ actions
     def activate(self, tile_id: str):
         """Called when a tile is selected (by dwell or mouse click)."""
         tile = self.tiles[tile_id]
@@ -170,7 +162,6 @@ class CommunicationGUI:
             else:
                 tile.set_state(False, 0.0)
 
-    # --------------------------------------------------------- gaze helpers
     def regions(self) -> Dict[str, Tuple[int, int, int, int]]:
         """Screen-pixel bounding boxes of all tiles (for gaze hit-testing)."""
         out = {}

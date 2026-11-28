@@ -1,9 +1,3 @@
-"""Dwell-based selection logic.
-
-Eyes never stop moving, so a word is only selected after the gaze has rested
-on it for DWELL_TIME seconds. After a selection the tile is "locked" until the
-user looks elsewhere, and a cooldown prevents accidental repeats.
-"""
 import time
 from typing import Callable, Optional
 
@@ -17,12 +11,12 @@ class SelectionHandler:
         self.on_select = on_select
         self.on_progress = on_progress
 
-        self._current: Optional[str] = None     # tile being looked at
-        self._start = 0.0                       # when the current dwell began
-        self._last_seen = 0.0                   # last time any tile was hit
-        self._in_grace = False                  # currently bridging brief blink/loss
+        self._current: Optional[str] = None     
+        self._start = 0.0                      
+        self._last_seen = 0.0               
+        self._in_grace = False                
         self._grace_started = 0.0
-        self._locked: Optional[str] = None      # tile selected, awaiting look-away
+        self._locked: Optional[str] = None      
         self._cooldown_until = 0.0
 
     def reset(self):
@@ -32,7 +26,6 @@ class SelectionHandler:
         self._emit(None, 0.0)
 
     def update(self, target: Optional[str]):
-        """Call every tick with the id of the tile under the gaze (or None)."""
         now = time.monotonic()
 
         if target is not None:
@@ -44,7 +37,7 @@ class SelectionHandler:
             if not self._in_grace:
                 self._in_grace = True
                 self._grace_started = now
-            target = self._current              # pause dwell during brief blink/loss
+            target = self._current              
         else:
             self._in_grace = False
 
@@ -52,7 +45,7 @@ class SelectionHandler:
             self._current = target
             self._start = now
             self._in_grace = False
-            self._locked = None                 # gaze moved: selection unlocked
+            self._locked = None                
 
         if self._current is None or self._current == self._locked:
             self._emit(self._current, 0.0)
