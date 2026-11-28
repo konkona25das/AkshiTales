@@ -54,11 +54,11 @@ FULLSCREEN = False
 SHOW_GAZE_CURSOR = True             # small red dot showing estimated gaze
 WINDOW_TITLE = "akshiTales"
 WORD_GRID = [
-    ["I", "You", "Want"],
-    ["Need", "Water", "Food"],
-    ["Help", "Yes", "No"],
+    ["I", "You", "Want", "Like"],
+    ["Need", "Water", "Food", "Pain"],
+    ["Help", "Yes", "No", "Thanks"],
 ]
-ACTION_BUTTONS = ["Speak", "Delete", "Clear"]
+ACTION_BUTTONS = ["Speak", "Delete", "Clear", "Menu"]
 
 COLOR_BG = "#fafafa"
 COLOR_TILE = "#f2f2f2"
@@ -74,3 +74,18 @@ FONT_TILE = (FONT_FAMILY, 30, "bold")
 FONT_ACTION = (FONT_FAMILY, 22, "bold")
 FONT_SENTENCE = (FONT_FAMILY, 34, "bold")
 FONT_LABEL = (FONT_FAMILY, 16, "bold")
+
+# ------------------------------------------------------- computer control
+CONTROL_DWELL_TIME = 1.0            # seconds of steady gaze to click on the screen
+CONTROL_FIXATION_RADIUS_PX = 70.0   # gaze may wander this far while dwelling
+CONTROL_SCROLL_NOTCHES = 2          # mouse-wheel notches per scroll step
+CONTROL_SCROLL_START_DELAY = 0.5    # look at Scroll this long before it starts
+CONTROL_SCROLL_INTERVAL = 0.25      # seconds between scroll steps while looking
+CONTROL_MAX_CURSOR_SPEED = 3000.0   # px/s cursor speed cap in control mode
+CONTROL_SNAP_PX = 60.0              # gaze this close to a button counts as on it
+CONTROL_CLOSE_CONFIRM_SECONDS = 3.0 # time allowed to confirm "Close"
+CONTROL_TILE_W = 190               # px width of each button
+CONTROL_TILE_H = 110               # px height of each button
+CONTROL_TASKBAR_MARGIN_PX = 50      # keep the bottom button above the Windows taskbar
+CONTROL_BAR_MARGIN_PX = 30          # no screen-clicks this close to the toolbar
+FONT_CONTROL = (FONT_FAMILY, 15, "bold")

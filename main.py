@@ -1,6 +1,8 @@
-﻿"""akshiTales - eye-tracking AAC communicator.
+﻿"""akshiTales - eye-tracking AAC communicator + hands-free computer control.
 
-Loop:  look -> select (dwell) -> build sentence -> speak
+Home screen -> Communicate : look -> select (dwell) -> build sentence -> speak
+            -> Control Computer : eyes as a mouse, with a toolbar for
+                                  click / scroll / minimize / maximize / close
 
 Run:   python main.py              (reuses saved calibration if present)
        python main.py --recalibrate
@@ -35,6 +37,9 @@ class App:
         self.words = []
         self.running = True
         self.calibration = None
+        self.mode = None                  # None | 'menu' | 'communicate' | 'control'
+        self.menu = self.control = None
+        self.selections = {}
         self._last_log = 0.0
         self.speech = self.tracker = self.mapper = self.gui = self.selection = None
         self._Calibration = None
@@ -79,6 +84,7 @@ class App:
             from communication_gui import CommunicationGUI
             from eye_tracker import EyeTracker
             from gaze_mapper import GazeMapper
+            from mode_menu import ModeMenu
             from selection_handler import SelectionHandler
             from speech_engine import SpeechEngine
             self._Calibration = Calibration
@@ -108,8 +114,12 @@ class App:
             self.mapper = GazeMapper(self.root.winfo_screenwidth(),
                                      self.root.winfo_screenheight())
             self.gui = CommunicationGUI(self.root, self.on_word, self.on_action)
-            self.selection = SelectionHandler(self.gui.activate, self.gui.set_progress)
-            self.root.bind("<c>", lambda e: self.start_calibration())
+            self.menu = ModeMenu(self.root, self.on_menu_choice)
+            self.selections = {
+                "menu": SelectionHandler(self.menu.activate, self.menu.set_progress),
+                "communicate": SelectionHandler(self.gui.activate, self.gui.set_progress),
+            }
+            self.root.bind("<c>", lambda e: self.start_calibration() if self.mode != "control" else None)
             self.root.update()
             self._bring_to_front()
 
@@ -118,7 +128,7 @@ class App:
                 self.start_calibration()
             else:
                 print("[main] loaded saved calibration", flush=True)
-                self.gui.show_cursor(True)
+                self.set_mode("menu")
             print("[main] ready", flush=True)
             self.tick()
         except Exception as exc:                       # show the problem on screen
@@ -156,12 +166,70 @@ class App:
             self.words.clear()
             self.speech.stop()
             self._refresh_sentence()
+        elif action == "Menu":
+            self.speech.stop()
+            self.set_mode("menu")
+
+    # ---------------------------------------------------------------- modes
+    def on_menu_choice(self, choice: str):
+        if choice == "communicate":
+            self.set_mode("communicate")
+        elif choice == "control":
+            self.set_mode("control")
+        elif choice == "recalibrate":
+            self.start_calibration()
+        elif choice == "quit":
+            self.quit()
+
+    def _ensure_control(self) -> bool:
+        if self.control is not None:
+            return True
+        try:
+            from control_mode import ControlMode
+            from system_actions import SystemActions
+            self.control = ControlMode(self.root, self.mapper, SystemActions(),
+                                       lambda: self.set_mode("menu"))
+            return True
+        except Exception:
+            traceback.print_exc()
+            print("[main] computer-control mode is unavailable (see error above)", flush=True)
+            return False
+
+    def set_mode(self, mode: str):
+        if mode == "control" and not self._ensure_control():
+            return
+        for handler in self.selections.values():
+            handler.reset()
+        self.mapper.reset_smoothing()
+        if self.control is not None:
+            self.control.stop()
+        self.gui.hide()
+        self.menu.hide()
+
+        if mode == "control":
+            try:                                   # close the debug camera window
+                import cv2
+                cv2.destroyAllWindows()
+            except Exception:
+                pass
+            self.gui.show_cursor(False)            # the real OS cursor follows the gaze
+            self.root.withdraw()                   # get out of the user's way
+            self.control.start()
+        else:
+            self.root.deiconify()
+            (self.menu if mode == "menu" else self.gui).show()
+            self.root.update_idletasks()
+            self.gui.show_cursor(True)
+            self._bring_to_front()
+        self.mode = mode
+        print(f"[main] mode: {mode}", flush=True)
 
     # ---------------------------------------------------------- calibration
     def start_calibration(self):
         if self.calibration is not None or self.gui is None:
             return
-        self.selection.reset()
+        for handler in self.selections.values():
+            handler.reset()
         self.gui.show_cursor(False)
         self.calibration = self._Calibration(self.root, self.mapper, self._calibration_done)
 
@@ -173,6 +241,8 @@ class App:
             print("[main] calibration skipped - gaze selection disabled "
                   "(mouse clicks still work). Press C to calibrate.")
         self.root.focus_force()
+        if self.mode is None:                          # first start: go to the home screen
+            self.set_mode("menu")
 
     # ------------------------------------------------------------ main loop
     def tick(self):
@@ -189,20 +259,28 @@ class App:
         now = time.monotonic()
         if now - self._last_log > 2.0:                  # heartbeat in the terminal
             self._last_log = now
-            mode = "calibrating" if self.calibration is not None else "running"
+            mode = "calibrating" if self.calibration is not None else self.mode
             print(f"[main] {mode} | tracker: {self.tracker.status or 'starting'}", flush=True)
-        if settings.SHOW_CAMERA_PREVIEW:
+        if settings.SHOW_CAMERA_PREVIEW and self.mode != "control":
             self.tracker.show_preview()
 
         if self.calibration is not None:
             self.calibration.update(feat, self.tracker.status)
-        else:
-            point = self.mapper.predict(feat)
-            target = None
-            if point is not None:
-                self.gui.move_cursor(*point)
-                target = self.mapper.locate(point, self.gui.regions())
-            self.selection.update(target)
+            return
+        if self.mode is None:
+            return
+
+        point = self.mapper.predict(feat)
+        if self.mode == "control":
+            self.control.update(point)
+            return
+
+        screen = self.menu if self.mode == "menu" else self.gui
+        target = None
+        if point is not None:
+            self.gui.move_cursor(*point)
+            target = self.mapper.locate(point, screen.regions())
+        self.selections[self.mode].update(target)
 
     def quit(self):
         if not self.running:
@@ -210,6 +288,8 @@ class App:
         self.running = False
         if self.speech is not None:
             self.speech.shutdown()
+        if self.control is not None:
+            self.control.stop()
         if self.tracker is not None:
             self.tracker.close()
         self.root.destroy()

@@ -76,3 +76,29 @@ Everything lives in `settings.py`:
 - Per-user settings profiles
 - Blink-to-confirm as an alternative to dwell
 - Multi-language speech
+
+## Home screen and computer-control mode (new)
+
+After calibration you land on a home screen with four tiles (select by dwell):
+**Communicate**, **Control Computer**, **Recalibrate**, **Quit**.
+The communicator now has a **Menu** button to come back here.
+
+**Control Computer** turns your eyes into a mouse:
+
+- The real mouse cursor follows your gaze.
+- A toolbar (bottom of the screen by default) holds the tools. It never takes
+  focus, so Minimize / Maximize / Close act on the app you were just using.
+- **Click, Double Click, Right Click, Scroll Up, Scroll Down** are modes. Pick
+  one, then hold your gaze still anywhere on screen; a green ring fills and the
+  action fires there. Double/Right Click are one-shot and return to Click.
+  Scrolling repeats while you keep looking.
+- **Minimize, Max / Restore, Close, Switch (Alt+Tab), Desktop, Back** act on
+  windows. **Close** needs a second selection ("Sure? Close").
+- **Pause** stops all gaze control so you can look around freely.
+- **Move Bar** flips the toolbar between top and bottom.
+- **Menu** returns to the home screen.
+
+Windows is fully supported (no extra packages). macOS/Linux work best-effort and
+need `pip install pyautogui`. Tunables are in the "computer control" block of
+`settings.py` (`CONTROL_DWELL_TIME`, `CONTROL_FIXATION_RADIUS_PX`, ...).
+New files: `mode_menu.py`, `control_mode.py`, `system_actions.py`.

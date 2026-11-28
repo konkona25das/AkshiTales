@@ -10,13 +10,16 @@ import settings
 
 
 class Tile(tk.Canvas):
-    def __init__(self, parent, label: str, is_action: bool, on_click: Callable[[], None]):
+    def __init__(self, parent, label: str, is_action: bool, on_click: Callable[[], None],
+                 font=None):
         super().__init__(parent, bg=settings.COLOR_BG, highlightthickness=0)
         self.label = label
         self.is_action = is_action
         self.hover = False
         self.progress = 0.0
         self.flashing = False
+        self.active = False          # e.g. the currently chosen tool
+        self.font = font
         self.bind("<Configure>", lambda e: self.redraw())
         self.bind("<Button-1>", lambda e: on_click())
 
@@ -34,13 +37,15 @@ class Tile(tk.Canvas):
             fill = settings.COLOR_SELECTED
         elif self.hover:
             fill = settings.COLOR_HOVER
+        elif self.active:
+            fill = settings.COLOR_SELECTED
         else:
             fill = settings.COLOR_ACTION if self.is_action else settings.COLOR_TILE
         self._round_rect(3, 3, w - 3, h - 3, 16, fill=fill, outline=settings.COLOR_BORDER)
         if self.progress > 0:
             self.create_rectangle(16, h - 20, 16 + (w - 32) * self.progress, h - 12,
                                   fill=settings.COLOR_PROGRESS, outline="")
-        font = settings.FONT_ACTION if self.is_action else settings.FONT_TILE
+        font = self.font or (settings.FONT_ACTION if self.is_action else settings.FONT_TILE)
         self.create_text(w / 2, h / 2, text=self.label, font=font, fill=settings.COLOR_TEXT)
 
     def set_state(self, hover: bool, progress: float):
@@ -100,7 +105,7 @@ class CommunicationGUI:
 
         root.configure(bg=settings.COLOR_BG)
         outer = tk.Frame(root, bg=settings.COLOR_BG, padx=20, pady=20)
-        outer.pack(fill="both", expand=True)
+        self.outer = outer              # shown/hidden by show() / hide()
         outer.columnconfigure(0, weight=1)
         outer.rowconfigure(1, weight=1)
 
@@ -119,7 +124,7 @@ class CommunicationGUI:
         grid = tk.Frame(outer, bg=settings.COLOR_BG)
         grid.grid(row=1, column=0, sticky="nsew")
         n_rows = len(settings.WORD_GRID)
-        n_cols = max(len(r) for r in settings.WORD_GRID)
+        n_cols = max(max(len(r) for r in settings.WORD_GRID), len(settings.ACTION_BUTTONS))
         for c in range(n_cols):
             grid.columnconfigure(c, weight=1, uniform="col")
         for r in range(n_rows):
@@ -133,6 +138,12 @@ class CommunicationGUI:
             self._add_tile(grid, f"action:{name}", name, True, n_rows, c)
 
         self.cursor = GazeCursor(root)
+
+    def show(self):
+        self.outer.pack(fill="both", expand=True)
+
+    def hide(self):
+        self.outer.pack_forget()
 
     def _add_tile(self, parent, tile_id, label, is_action, row, col):
         tile = Tile(parent, label, is_action, lambda t=tile_id: self.activate(t))

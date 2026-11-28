@@ -2,3 +2,4 @@ opencv-python
 mediapipe
 numpy
 pyttsx3
+pyautogui; sys_platform != "win32"   # only for macOS/Linux computer control
