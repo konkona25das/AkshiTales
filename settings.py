@@ -76,12 +76,13 @@ FONT_SENTENCE = (FONT_FAMILY, 34, "bold")
 FONT_LABEL = (FONT_FAMILY, 16, "bold")
 
 # ------------------------------------------------------- computer control
-CONTROL_DWELL_TIME = 1.0            # seconds of steady gaze to click on the screen
+CONTROL_DWELL_TIME = 1.3            # seconds of steady gaze to click on the screen
 CONTROL_FIXATION_RADIUS_PX = 70.0   # gaze may wander this far while dwelling
-CONTROL_SCROLL_NOTCHES = 2          # mouse-wheel notches per scroll step
-CONTROL_SCROLL_START_DELAY = 0.5    # look at Scroll this long before it starts
-CONTROL_SCROLL_INTERVAL = 0.25      # seconds between scroll steps while looking
-CONTROL_MAX_CURSOR_SPEED = 3000.0   # px/s cursor speed cap in control mode
+CONTROL_SCROLL_NOTCHES = 1          # mouse-wheel notches per scroll step
+CONTROL_SCROLL_START_DELAY = 0.8    # look at Scroll this long before it starts
+CONTROL_SCROLL_INTERVAL = 0.45      # seconds between scroll steps while looking
+CONTROL_MAX_CURSOR_SPEED = 450.0    # px/s cursor speed cap in control mode (lower = slower)
+CONTROL_CURSOR_GLIDE = 0.12         # 0-1: share of the distance to the gaze moved per tick (lower = calmer)
 CONTROL_SNAP_PX = 60.0              # gaze this close to a button counts as on it
 CONTROL_CLOSE_CONFIRM_SECONDS = 3.0 # time allowed to confirm "Close"
 CONTROL_TILE_W = 190               # px width of each button

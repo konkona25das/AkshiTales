@@ -273,12 +273,14 @@ class ControlMode:
         self._scroll_target = None
         self._scroll_next = 0.0
         self._saved_speed = None
+        self._cursor = None              # smoothed on-screen cursor position
 
     # ---------------------------------------------------------- lifecycle
     def start(self):
         self.active = True
         self.mode = "click"
         self._last_content = None
+        self._cursor = None
         self._saved_speed = settings.MAX_CURSOR_SPEED_PX_PER_SEC
         settings.MAX_CURSOR_SPEED_PX_PER_SEC = settings.CONTROL_MAX_CURSOR_SPEED
         self.dwell.reset()
@@ -317,7 +319,7 @@ class ControlMode:
                         or self._over_bar(point))
             if not over_bar:
                 self._last_content = point
-                self.system.move(*point)       # over a button the cursor stays on the content
+                self._glide_cursor(point)      # over a button the cursor stays on the content
         else:
             self.mapper.locate(None, {})
 
@@ -342,6 +344,16 @@ class ControlMode:
             self.ring.hide()                    # make sure nothing sits under the click
             self._perform(fired)
 
+    def _glide_cursor(self, point):
+        """Move the real cursor only part of the way to the gaze each tick (calm glide)."""
+        if self._cursor is None:
+            self._cursor = point
+        else:
+            a = settings.CONTROL_CURSOR_GLIDE
+            self._cursor = (self._cursor[0] + (point[0] - self._cursor[0]) * a,
+                            self._cursor[1] + (point[1] - self._cursor[1]) * a)
+        self.system.move(*self._cursor)
+
     def _scroll_hold(self, target, now):
         """Keep looking at a scroll button to keep scrolling the content under the cursor."""
         if target != self._scroll_target:
@@ -349,7 +361,6 @@ class ControlMode:
             self._scroll_next = now + settings.CONTROL_SCROLL_START_DELAY
         elif now >= self._scroll_next and self._last_content is not None:
             self._scroll_next = now + settings.CONTROL_SCROLL_INTERVAL
-            self.system.move(*self._last_content)
             self.system.scroll(settings.CONTROL_SCROLL_NOTCHES * SCROLL_TILES[target])
 
     def _over_bar(self, p):
